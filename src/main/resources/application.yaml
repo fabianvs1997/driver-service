@@ -22,9 +22,6 @@ spring:
     web:
       pageable:
         max-page-size: 100
-  jackson:
-    serialization:
-      write-dates-as-timestamps: false
 
 server:
   port: ${SERVER_PORT:8102}
