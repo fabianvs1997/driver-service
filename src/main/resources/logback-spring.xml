@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Default: one JSON object per line on stdout (ready for ELK, Loki, CloudWatch...). Each line carries
+  timestamp, level, logger, thread, message, service and the request's traceId (from the MDC), plus any
+  structured key/values passed with StructuredArguments.kv(...).
+
+  Human-readable text instead: set LOG_FORMAT=PLAIN (handy for local development). Tests use plain text.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProperty scope="context" name="SERVICE_NAME" source="spring.application.name"
+                    defaultValue="driver-service"/>
+    <springProperty scope="context" name="LOG_FORMAT" source="app.logging.format" defaultValue="JSON"/>
+
+    <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <includeContext>false</includeContext>
+            <customFields>{"service":"${SERVICE_NAME}"}</customFields>
+            <fieldNames>
+                <timestamp>timestamp</timestamp>
+                <version>[ignore]</version>
+                <levelValue>[ignore]</levelValue>
+            </fieldNames>
+            <throwableConverter class="net.logstash.logback.stacktrace.ShortenedThrowableConverter">
+                <maxDepthPerThrowable>30</maxDepthPerThrowable>
+                <rootCauseFirst>true</rootCauseFirst>
+            </throwableConverter>
+        </encoder>
+    </appender>
+
+    <appender name="PLAIN_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} %5level [%X{traceId:--}] %logger{36} : %msg%n%throwable</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <logger name="com.fabian.transport" level="INFO"/>
+    <logger name="http.access" level="INFO"/>
+
+    <springProfile name="test">
+        <root level="WARN">
+            <appender-ref ref="PLAIN_CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <!-- LOG_FORMAT selects the appender: JSON (default) -> JSON_CONSOLE, PLAIN -> PLAIN_CONSOLE. -->
+    <springProfile name="!test">
+        <root level="INFO">
+            <appender-ref ref="${LOG_FORMAT}_CONSOLE"/>
+        </root>
+    </springProfile>
+</configuration>
