@@ -1,0 +1,72 @@
+package com.pase.driver_service.repository;
+
+import com.pase.driver_service.entity.Driver;
+import com.pase.driver_service.support.PostgresContainerConfig;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.test.context.ActiveProfiles;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(PostgresContainerConfig.class)
+@ActiveProfiles("test")
+class DriverRepositoryTest {
+
+    @Autowired
+    private DriverRepository driverRepository;
+
+    @BeforeEach
+    void cleanUp() {
+        driverRepository.deleteAll();
+    }
+
+    @Test
+    void savesDriverAndGeneratesUuid() {
+        Driver saved = driverRepository.saveAndFlush(new Driver("Ana Pérez", "LIC-1001", true));
+
+        assertThat(saved.getId()).isNotNull();
+        assertThat(driverRepository.findById(saved.getId()))
+                .get()
+                .extracting(Driver::getName, Driver::getLicenseNumber, Driver::isActive)
+                .containsExactly("Ana Pérez", "LIC-1001", true);
+    }
+
+    @Test
+    void findByActiveTrueReturnsOnlyActiveDrivers() {
+        driverRepository.save(new Driver("Active One", "LIC-2001", true));
+        driverRepository.save(new Driver("Inactive", "LIC-2002", false));
+        driverRepository.save(new Driver("Active Two", "LIC-2003", true));
+
+        Page<Driver> active = driverRepository.findByActiveTrue(PageRequest.of(0, 10));
+
+        assertThat(active.getContent())
+                .extracting(Driver::getLicenseNumber)
+                .containsExactlyInAnyOrder("LIC-2001", "LIC-2003");
+    }
+
+    @Test
+    void licenseNumberMustBeUnique() {
+        driverRepository.saveAndFlush(new Driver("First", "LIC-3001", true));
+
+        assertThatThrownBy(() -> driverRepository.saveAndFlush(new Driver("Second", "LIC-3001", true)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void existsByLicenseNumberIgnoresCase() {
+        driverRepository.saveAndFlush(new Driver("Case", "LIC-4001", true));
+
+        assertThat(driverRepository.existsByLicenseNumberIgnoreCase("lic-4001")).isTrue();
+        assertThat(driverRepository.existsByLicenseNumberIgnoreCase("LIC-9999")).isFalse();
+    }
+}
